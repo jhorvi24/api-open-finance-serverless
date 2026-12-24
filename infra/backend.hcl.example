@@ -1,0 +1,4 @@
+# Copy to backend.hcl (git-ignored) and set the bucket created by ../bootstrap.
+# Usage: terraform init -backend-config=backend.hcl
+bucket = "open-finance-tfstate-<ACCOUNT_ID>"
+region = "us-east-1"
