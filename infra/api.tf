@@ -65,10 +65,25 @@ resource "aws_apigatewayv2_integration" "start_consent_flow" {
   }
 }
 
+resource "aws_apigatewayv2_authorizer" "jwt" {
+  api_id           = aws_apigatewayv2_api.main.id
+  name             = "cognito-jwt"
+  authorizer_type  = "JWT"
+  identity_sources = ["$request.header.Authorization"]
+
+  jwt_configuration {
+    issuer   = "https://cognito-idp.${var.aws_region}.amazonaws.com/${aws_cognito_user_pool.main.id}"
+    audience = [aws_cognito_user_pool_client.machine.id]
+  }
+}
+
 resource "aws_apigatewayv2_route" "post_consents" {
-  api_id    = aws_apigatewayv2_api.main.id
-  route_key = "POST /consents"
-  target    = "integrations/${aws_apigatewayv2_integration.start_consent_flow.id}"
+  api_id               = aws_apigatewayv2_api.main.id
+  route_key            = "POST /consents"
+  target               = "integrations/${aws_apigatewayv2_integration.start_consent_flow.id}"
+  authorization_type   = "JWT"
+  authorizer_id        = aws_apigatewayv2_authorizer.jwt.id
+  authorization_scopes = [local.scope_consents_write]
 }
 
 # GET /consents/{consent_id} -> Lambda.
@@ -83,6 +98,10 @@ resource "aws_apigatewayv2_route" "get_consent" {
   api_id    = aws_apigatewayv2_api.main.id
   route_key = "GET /consents/{consent_id}"
   target    = "integrations/${aws_apigatewayv2_integration.get_consent.id}"
+
+  authorization_type   = "JWT"
+  authorizer_id        = aws_apigatewayv2_authorizer.jwt.id
+  authorization_scopes = [local.scope_consents_read]
 }
 
 resource "aws_lambda_permission" "apigw_get_consent" {
