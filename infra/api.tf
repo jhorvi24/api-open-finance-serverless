@@ -35,6 +35,12 @@ data "aws_iam_policy_document" "apigw_start_execution" {
     actions   = ["states:StartExecution"]
     resources = [aws_sfn_state_machine.consent_flow.arn]
   }
+
+  statement {
+    sid       = "RunAggregationFlow"
+    actions   = ["states:StartSyncExecution"]
+    resources = [aws_sfn_state_machine.aggregation_flow.arn]
+  }
 }
 
 resource "aws_iam_role_policy" "apigw_start_execution" {
@@ -84,6 +90,29 @@ resource "aws_apigatewayv2_route" "post_consents" {
   authorization_type   = "JWT"
   authorizer_id        = aws_apigatewayv2_authorizer.jwt.id
   authorization_scopes = [local.scope_consents_write]
+}
+
+# POST /aggregations -> Express state machine, synchronous.
+resource "aws_apigatewayv2_integration" "run_aggregation" {
+  api_id                 = aws_apigatewayv2_api.main.id
+  integration_type       = "AWS_PROXY"
+  integration_subtype    = "StepFunctions-StartSyncExecution"
+  credentials_arn        = aws_iam_role.apigw_start_execution.arn
+  payload_format_version = "1.0"
+
+  request_parameters = {
+    StateMachineArn = aws_sfn_state_machine.aggregation_flow.arn
+    Input           = "$request.body"
+  }
+}
+
+resource "aws_apigatewayv2_route" "post_aggregations" {
+  api_id               = aws_apigatewayv2_api.main.id
+  route_key            = "POST /aggregations"
+  target               = "integrations/${aws_apigatewayv2_integration.run_aggregation.id}"
+  authorization_type   = "JWT"
+  authorizer_id        = aws_apigatewayv2_authorizer.jwt.id
+  authorization_scopes = [local.scope_aggregations_read]
 }
 
 # GET /consents/{consent_id} -> Lambda.
